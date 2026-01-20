@@ -1,0 +1,123 @@
+job:
+  name: revenue_sql_pipeline
+  description: "End-to-end revenue pipeline: bronze -> silver -> gold (OBT)"
+
+  # Target engine / connection details
+  # Adjust to your environment (e.g. DuckDB, Postgres, Snowflake, Databricks, BigQuery, etc.)
+  engine:
+    type: snowflake
+    account: "<SNOWFLAKE_ACCOUNT>"
+    user: "<SNOWFLAKE_USER>"
+    password: "<SNOWFLAKE_PASSWORD>"   # or use external browser/OAuth in your runner
+    role: "<SNOWFLAKE_ROLE>"
+    warehouse: "<SNOWFLAKE_WAREHOUSE>"
+    database: "<SNOWFLAKE_DATABASE>"
+    schema: "<SNOWFLAKE_SCHEMA>"       # optional default; objects are created in bronze/silver/gold schemas
+
+    # Used by bronze loads (COPY INTO). You must create these in Snowflake:
+    # - stage: points to your file location (S3/Azure/GCS/internal stage)
+    # - file_format: CSV format definition
+    stage: "<SNOWFLAKE_STAGE>"         # e.g. @my_stage/revenue_sql_pipeline
+    file_format: "<SNOWFLAKE_FILE_FORMAT>"  # e.g. my_csv_ff
+
+  # Base path for SQL files (relative to project root)
+  sql_base_path: sql
+
+  # Ordered list of steps to execute
+  steps:
+    # ----------------
+    # Bronze - DDL
+    # ----------------
+    - id: bronze_create_product
+      type: sql
+      path: bronze/ddl/create_product_bronze.sql
+
+    - id: bronze_create_sales
+      type: sql
+      path: bronze/ddl/create_sales_bronze.sql
+
+    # ----------------
+    # Bronze - DML
+    # ----------------
+    - id: bronze_load_product
+      type: sql
+      path: bronze/dml/load_product_bronze.sql
+
+    - id: bronze_load_sales
+      type: sql
+      path: bronze/dml/load_sales_bronze.sql
+
+    # ----------------
+    # Silver - DDL
+    # ----------------
+    - id: silver_create_h_product
+      type: sql
+      path: silver/ddl/create_h_product.sql
+
+    - id: silver_create_h_sales_order
+      type: sql
+      path: silver/ddl/create_h_sales_order.sql
+
+    - id: silver_create_l_product_sales
+      type: sql
+      path: silver/ddl/create_l_product_sales.sql
+
+    - id: silver_create_s_product
+      type: sql
+      path: silver/ddl/create_s_product.sql
+
+    - id: silver_create_s_sales
+      type: sql
+      path: silver/ddl/create_s_sales.sql
+
+    # ----------------
+    # Silver - DML
+    # ----------------
+    - id: silver_load_h_product
+      type: sql
+      path: silver/dml/load_h_product.sql
+
+    - id: silver_load_h_sales
+      type: sql
+      path: silver/dml/load_h_sales.sql
+
+    - id: silver_load_l_product_sales
+      type: sql
+      path: silver/dml/load_l_product_sales.sql
+
+    - id: silver_load_s_product
+      type: sql
+      path: silver/dml/load_s_product.sql
+
+    - id: silver_load_s_sales
+      type: sql
+      path: silver/dml/load_s_sales.sql
+
+    # ----------------
+    # Gold (OBT) - DDL
+    # ----------------
+    - id: gold_create_revenue_obt
+      type: sql
+      path: gold/ddl/create_revenue_daily.sql
+
+    # ----------------
+    # Gold (OBT) - DML
+    # ----------------
+    - id: gold_load_revenue_obt_full
+      type: sql
+      path: gold/dml/load_revenue_daily_full.sql
+      mode: full   # semantic hint, your runner can decide when to use full vs incremental
+
+    - id: gold_load_revenue_obt_incremental
+      type: sql
+      path: gold/dml/load_revenue_daily_incremental.sql
+      mode: incremental
+
+    # ----------------
+    # Gold (OBT) - BI view
+    # ----------------
+    - id: gold_create_revenue_obt_view
+      type: sql
+      path: gold/vdl/v_revenue_daily_powerbi.sql
+
+
